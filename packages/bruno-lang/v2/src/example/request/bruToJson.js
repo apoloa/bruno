@@ -64,7 +64,7 @@ const requestGrammar = ohm.grammar(`Request {
   requestparamspath = "params:path" st* ":" st* dictionary
   requestparamsquery = "params:query" st* ":" st* dictionary
   requestheaders = "headers" st* ":" st* dictionary
-  requestbodies = bodyjson | bodytext | bodyxml | bodysparql | bodygraphql | bodygraphqlvars | bodyformurlencoded | bodymultipart | bodyfile
+  requestbodies = bodyjson | bodytext | bodyxml | bodysparql | bodygraphql | bodygraphqlvars | bodygraphqlextensions | bodyformurlencoded | bodymultipart | bodyfile
 
   // All body types from request side
   bodyjson = "body:json" st* ":" st* "{" nl* textblock tagend
@@ -73,6 +73,7 @@ const requestGrammar = ohm.grammar(`Request {
   bodysparql = "body:sparql" st* ":" st* "{" nl* textblock tagend
   bodygraphql = "body:graphql" st* ":" st* "{" nl* textblock tagend
   bodygraphqlvars = "body:graphql:vars" st* ":" st* "{" nl* textblock tagend
+  bodygraphqlextensions = "body:graphql:extensions" st* ":" st* "{" nl* textblock tagend
   bodyformurlencoded = "body:form-urlencoded" st* ":" st* dictionary
   bodymultipart = "body:multipart-form" st* ":" st* dictionary
   bodyfile = "body:file" st* ":" st* dictionary
@@ -174,6 +175,16 @@ const astRequestAttribute = {
         mode: 'graphql',
         graphql: {
           variables: outdentString(textblock.sourceString)
+        }
+      }
+    };
+  },
+  bodygraphqlextensions(_1, _2, _3, _4, _5, _6, textblock, _8) {
+    return {
+      body: {
+        mode: 'graphql',
+        graphql: {
+          extensions: outdentString(textblock.sourceString)
         }
       }
     };

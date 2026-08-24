@@ -108,6 +108,10 @@ const jsonToExampleBru = (json) => {
     bru += `  body:graphql:vars: {\n${indentStringCustom(body.graphql.variables, 4)}\n  }\n\n`;
   }
 
+  if (body && body.graphql && body.graphql.extensions) {
+    bru += `  body:graphql:extensions: {\n${indentStringCustom(body.graphql.extensions, 4)}\n  }\n\n`;
+  }
+
   if (body && body.formUrlEncoded && body.formUrlEncoded.length) {
     bru += `  body:form-urlencoded: {\n`;
     const enabledValues = body.formUrlEncoded

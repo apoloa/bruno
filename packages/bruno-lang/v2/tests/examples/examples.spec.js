@@ -104,6 +104,46 @@ describe('Examples functionality', () => {
 
       expect(output).toEqual(expected);
     });
+
+    it('should parse and round-trip a GraphQL body with extensions inside an example', () => {
+      const input = `meta {
+  name: Test API
+  type: http
+}
+
+example {
+  name: GraphQL Example
+  description: An example with a GraphQL body
+
+  request: {
+    url: https://api.example.com/graphql
+    method: post
+    mode: graphql
+    body:graphql: {
+      { hello }
+    }
+    body:graphql:vars: {
+      { "id": 1 }
+    }
+    body:graphql:extensions: {
+      { "persistedQuery": { "version": 1 } }
+    }
+  }
+}
+`;
+
+      const output = bruToJson(input);
+      const exampleBody = output.examples[0].request.body.graphql;
+      expect(exampleBody).toEqual({
+        query: '{ hello }',
+        variables: '{ "id": 1 }',
+        extensions: '{ "persistedQuery": { "version": 1 } }'
+      });
+
+      const reserialized = jsonToBru(output);
+      const reparsed = bruToJson(reserialized);
+      expect(reparsed.examples[0].request.body.graphql).toEqual(exampleBody);
+    });
   });
 
   describe('Edge cases', () => {
