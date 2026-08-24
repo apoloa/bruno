@@ -138,6 +138,7 @@ const GraphQLRequestPane = ({ item, collection, onSchemaLoad, toggleDocs, handle
   const handleMouseUp = useCallback(() => {
     queryBuilderDraggingRef.current = false;
     variablesDraggingRef.current = false;
+    extensionsDraggingRef.current = false;
     document.removeEventListener('mousemove', handleMouseMove);
     document.removeEventListener('mouseup', handleMouseUp);
   }, [handleMouseMove]);
