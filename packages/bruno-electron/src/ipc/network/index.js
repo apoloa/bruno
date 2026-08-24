@@ -637,6 +637,14 @@ const registerNetworkIpc = (mainWindow) => {
       }
     }
 
+    if (request.mode === 'graphql' && typeof request.data?.extensions === 'string') {
+      try {
+        request.data.extensions = JSON.parse(request.data.extensions);
+      } catch (err) {
+        throw new Error(`Failed to parse GraphQL extensions: ${err.message}`);
+      }
+    }
+
     // stringify the request url encoded params
     const contentTypeHeader = Object.keys(request.headers).find((name) => name.toLowerCase() === 'content-type');
 

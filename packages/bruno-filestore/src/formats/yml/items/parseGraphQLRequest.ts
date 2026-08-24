@@ -10,6 +10,7 @@ import { toBrunoScripts } from '../common/scripts';
 import { toBrunoAssertions } from '../common/assertions';
 import { uuid, ensureString } from '../../../utils';
 import { utils } from '@usebruno/common';
+import type { GraphQLBodyWithExtensions } from './graphqlBodyTypes';
 const { toBool, toMaxRedirects } = utils;
 
 const parseGraphQLRequest = (ocRequest: GraphQLRequest): BrunoItem => {
@@ -33,7 +34,8 @@ const parseGraphQLRequest = (ocRequest: GraphQLRequest): BrunoItem => {
       multipartForm: [],
       graphql: {
         query: (graphql?.body as GraphQLBody)?.query || '',
-        variables: (graphql?.body as GraphQLBody)?.variables || ''
+        variables: (graphql?.body as GraphQLBody)?.variables || '',
+        extensions: (graphql?.body as GraphQLBodyWithExtensions)?.extensions || ''
       },
       file: []
     },

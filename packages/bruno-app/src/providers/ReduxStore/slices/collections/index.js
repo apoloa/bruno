@@ -1924,6 +1924,22 @@ export const collectionsSlice = createSlice({
         }
       }
     },
+    updateRequestGraphqlExtensions: (state, action) => {
+      const collection = findCollectionByUid(state.collections, action.payload.collectionUid);
+
+      if (collection) {
+        const item = findItemInCollection(collection, action.payload.itemUid);
+
+        if (item && isItemARequest(item)) {
+          if (!item.draft) {
+            item.draft = cloneDeep(item);
+          }
+          item.draft.request.body.mode = 'graphql';
+          item.draft.request.body.graphql = item.draft.request.body.graphql || {};
+          item.draft.request.body.graphql.extensions = action.payload.extensions;
+        }
+      }
+    },
     updateRequestScript: (state, action) => {
       const collection = findCollectionByUid(state.collections, action.payload.collectionUid);
 
@@ -4105,6 +4121,7 @@ export const {
   updateRequestBody,
   updateRequestGraphqlQuery,
   updateRequestGraphqlVariables,
+  updateRequestGraphqlExtensions,
   updateRequestScript,
   updateResponseScript,
   updateRequestTests,

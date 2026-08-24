@@ -43,7 +43,7 @@ const ANNOTATIONS_KEY = Symbol('annotations');
 const grammar = ohm.grammar(`Bru {
   BruFile = (meta | http | grpc | ws | query | params | headers | metadata | auths | bodies | varsandassert | script | tests | app | settings | docs | example)*
   auths = authawsv4 | authbasic | authbearer | authdigest | authNTLM | authOAuth1 | authOAuth2 | authwsse | authapikey | authedgegrid | authOauth2Configs
-  bodies = bodyjson | bodytext | bodyxml | bodysparql | bodygraphql | bodygraphqlvars | bodyforms | body | bodygrpc | bodyws
+  bodies = bodyjson | bodytext | bodyxml | bodysparql | bodygraphql | bodygraphqlvars | bodygraphqlextensions | bodyforms | body | bodygrpc | bodyws
   bodyforms = bodyformurlencoded | bodymultipart | bodyfile
   params = paramspath | paramsquery
 
@@ -174,6 +174,7 @@ const grammar = ohm.grammar(`Bru {
   bodysparql = "body:sparql" st* "{" nl* textblock tagend
   bodygraphql = "body:graphql" st* "{" nl* textblock tagend
   bodygraphqlvars = "body:graphql:vars" st* "{" nl* textblock tagend
+  bodygraphqlextensions = "body:graphql:extensions" st* "{" nl* textblock tagend
   bodygrpc = "body:grpc" dictionary
   bodyws = "body:ws" dictionary
 
@@ -1138,6 +1139,15 @@ const sem = grammar.createSemantics().addAttribute('ast', {
       body: {
         graphql: {
           variables: outdentString(textblock.sourceString)
+        }
+      }
+    };
+  },
+  bodygraphqlextensions(_1, _2, _3, _4, textblock, _5) {
+    return {
+      body: {
+        graphql: {
+          extensions: outdentString(textblock.sourceString)
         }
       }
     };

@@ -92,10 +92,13 @@ const interpolateVars = (request, envVariables = {}, runtimeVariables = {}, proc
   const contentType = getContentType(request.headers);
   const isGraphqlRequest = request.mode === 'graphql';
 
-  // GraphQL: interpolate query and variables in place. We do not stringify the whole body and interpolate that, because variables is a JSON string. Full-body stringify would nest it and double-escape any {{var}} inside.
+  // GraphQL: interpolate query, variables and extensions in place. We do not stringify the whole body and interpolate that, because variables/extensions are JSON strings. Full-body stringify would nest it and double-escape any {{var}} inside.
   if (isGraphqlRequest && request.data && typeof request.data === 'object') {
     request.data.query = _interpolate(request.data.query, { escapeJSONStrings: true });
     request.data.variables = _interpolate(request.data.variables, { escapeJSONStrings: true });
+    if (typeof request.data.extensions === 'string') {
+      request.data.extensions = _interpolate(request.data.extensions, { escapeJSONStrings: true });
+    }
   }
 
   // Skip body interpolation for GraphQL requests.

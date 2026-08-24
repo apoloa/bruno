@@ -1,6 +1,6 @@
 import type { Item as BrunoItem, HttpItemSettings as BrunoHttpItemSettings } from '@usebruno/schema-types/collection/item';
 import type { HttpRequest as BrunoHttpRequest } from '@usebruno/schema-types/requests/http';
-import type { GraphQLRequest, GraphQLRequestSettings, GraphQLBody, GraphQLRequestInfo, GraphQLRequestDetails, GraphQLRequestRuntime } from '@opencollection/types/requests/graphql';
+import type { GraphQLRequest, GraphQLRequestSettings, GraphQLRequestInfo, GraphQLRequestDetails, GraphQLRequestRuntime } from '@opencollection/types/requests/graphql';
 import type { Auth } from '@opencollection/types/common/auth';
 import type { Scripts } from '@opencollection/types/common/scripts';
 import type { Variable } from '@opencollection/types/common/variables';
@@ -17,6 +17,7 @@ import { toOpenCollectionActions } from '../common/actions';
 import { toOpenCollectionScripts } from '../common/scripts';
 import { toOpenCollectionAssertions } from '../common/assertions';
 import { resolveTimeoutSetting, toMaxRedirects } from '@usebruno/common/utils';
+import type { GraphQLBodyWithExtensions } from './graphqlBodyTypes';
 
 const stringifyGraphQLRequest = (item: BrunoItem): string => {
   try {
@@ -59,7 +60,7 @@ const stringifyGraphQLRequest = (item: BrunoItem): string => {
 
     // body
     if (brunoRequest.body?.mode === 'graphql' && brunoRequest.body.graphql) {
-      const graphqlBody: GraphQLBody = {};
+      const graphqlBody: GraphQLBodyWithExtensions = {};
       let hasBody = false;
 
       if (isNonEmptyString(brunoRequest.body.graphql.query)) {
@@ -69,6 +70,11 @@ const stringifyGraphQLRequest = (item: BrunoItem): string => {
 
       if (isNonEmptyString(brunoRequest.body.graphql.variables)) {
         graphqlBody.variables = brunoRequest.body.graphql.variables;
+        hasBody = true;
+      }
+
+      if (isNonEmptyString(brunoRequest.body.graphql.extensions)) {
+        graphqlBody.extensions = brunoRequest.body.graphql.extensions;
         hasBody = true;
       }
 

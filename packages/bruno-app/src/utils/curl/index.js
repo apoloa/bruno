@@ -19,12 +19,14 @@ export const getRequestFromCurlCommand = (curlCommand, requestType = 'http-reque
 
       return {
         query: graphql.query,
-        variables: JSON.stringify(graphql.variables, null, 2)
+        variables: JSON.stringify(graphql.variables, null, 2),
+        extensions: graphql.extensions ? JSON.stringify(graphql.extensions, null, 2) : ''
       };
     } catch (e) {
       return {
         query: '',
-        variables: ''
+        variables: '',
+        extensions: ''
       };
     }
   };
