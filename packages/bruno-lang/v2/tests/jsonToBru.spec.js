@@ -74,6 +74,45 @@ describe('jsonToBru stringify', () => {
     });
   });
 
+  describe('body:graphql', () => {
+    it('stringifies query, variables and extensions blocks', () => {
+      const input = {
+        body: {
+          mode: 'graphql',
+          graphql: {
+            query: '{ hello }',
+            variables: '{ "id": 1 }',
+            extensions: '{ "persistedQuery": { "version": 1 } }'
+          }
+        }
+      };
+
+      const output = stringify(input);
+
+      expect(output).toContain('body:graphql {\n  { hello }\n}');
+      expect(output).toContain('body:graphql:vars {\n  { "id": 1 }\n}');
+      expect(output).toContain('body:graphql:extensions {\n  { "persistedQuery": { "version": 1 } }\n}');
+    });
+
+    it('omits the extensions block when extensions is not set (backwards compatibility)', () => {
+      const input = {
+        body: {
+          mode: 'graphql',
+          graphql: {
+            query: '{ hello }',
+            variables: '{ "id": 1 }'
+          }
+        }
+      };
+
+      const output = stringify(input);
+
+      expect(output).toContain('body:graphql {\n  { hello }\n}');
+      expect(output).toContain('body:graphql:vars {\n  { "id": 1 }\n}');
+      expect(output).not.toContain('body:graphql:extensions');
+    });
+  });
+
   describe('body:multipart-form file values', () => {
     it('stringifies an empty file value without a leading pipe', () => {
       const input = {

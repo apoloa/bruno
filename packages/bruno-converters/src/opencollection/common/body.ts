@@ -16,6 +16,10 @@ import type {
   BrunoGraphqlBody
 } from '../types';
 
+// @opencollection/types@0.12.0's GraphQLBody has no `extensions` field yet; widen locally
+// until upstream adds it natively.
+type GraphQLBodyWithExtensions = GraphQLBody & { extensions?: string };
+
 export const fromOpenCollectionBody = (body: HttpRequestBody | GraphQLBody | undefined, requestType: string = 'http'): BrunoHttpRequestBody => {
   const defaultBody: BrunoHttpRequestBody = {
     mode: 'none',
@@ -34,13 +38,14 @@ export const fromOpenCollectionBody = (body: HttpRequestBody | GraphQLBody | und
   }
 
   if (requestType === 'graphql') {
-    const gqlBody = body as GraphQLBody;
+    const gqlBody = body as GraphQLBodyWithExtensions;
     return {
       ...defaultBody,
       mode: 'graphql',
       graphql: {
         query: gqlBody.query || '',
-        variables: gqlBody.variables || ''
+        variables: gqlBody.variables || '',
+        extensions: gqlBody.extensions || ''
       }
     };
   }
@@ -238,13 +243,14 @@ export const toOpenCollectionBody = (body: BrunoHttpRequestBody | null | undefin
   }
 };
 
-export const toOpenCollectionGraphqlBody = (body: BrunoHttpRequestBody | null | undefined): GraphQLBody | undefined => {
+export const toOpenCollectionGraphqlBody = (body: BrunoHttpRequestBody | null | undefined): GraphQLBodyWithExtensions | undefined => {
   if (!body || body.mode !== 'graphql' || !body.graphql) {
     return undefined;
   }
 
   return {
     query: body.graphql.query || '',
-    variables: body.graphql.variables || ''
+    variables: body.graphql.variables || '',
+    extensions: body.graphql.extensions || ''
   };
 };

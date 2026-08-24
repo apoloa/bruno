@@ -384,6 +384,14 @@ const runSingleRequest = async function (
       }
     }
 
+    if (request.mode === 'graphql' && typeof request.data?.extensions === 'string') {
+      try {
+        request.data.extensions = JSON.parse(request.data.extensions);
+      } catch (err) {
+        throw new Error(`Failed to parse GraphQL extensions: ${err.message}`);
+      }
+    }
+
     if (!hasExplicitScheme(request.url)) {
       request.url = `http://${request.url}`;
     }

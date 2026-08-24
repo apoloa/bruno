@@ -623,6 +623,12 @@ ${indentString(body.sparql)}
     bru += '\n}\n\n';
   }
 
+  if (body && body.graphql && body.graphql.extensions) {
+    bru += `body:graphql:extensions {\n`;
+    bru += `${indentString(body.graphql.extensions)}`;
+    bru += '\n}\n\n';
+  }
+
   if (body && body.grpc) {
     // Convert each gRPC message to a separate body:grpc block
     if (Array.isArray(body.grpc)) {

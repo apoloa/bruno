@@ -51,3 +51,55 @@ describe('stringifyItem — typed runtime.variables', () => {
     expect(reqVars[4].dataType).toBeUndefined();
   });
 });
+
+describe('stringifyItem — graphql body extensions', () => {
+  const graphqlItem = (extensions?: string) => ({
+    uid: 'i1',
+    type: 'graphql-request',
+    name: 'g',
+    seq: 1,
+    request: {
+      url: 'https://example.com/graphql',
+      method: 'POST',
+      headers: [],
+      params: [],
+      body: {
+        mode: 'graphql',
+        graphql: {
+          query: '{ hello }',
+          variables: '{"id":1}',
+          ...(extensions !== undefined ? { extensions } : {})
+        }
+      },
+      auth: { mode: 'none' },
+      script: { req: null, res: null },
+      tests: null,
+      vars: { req: [], res: [] }
+    }
+  }) as any;
+
+  it('round-trips the extensions field', () => {
+    const yml = stringifyItem(graphqlItem('{"persistedQuery":{"version":1}}'));
+
+    expect(yml).toContain('extensions:');
+
+    const reparsed = parseItem(yml);
+    expect(reparsed.request!.body!.graphql).toMatchObject({
+      query: '{ hello }',
+      variables: '{"id":1}',
+      extensions: '{"persistedQuery":{"version":1}}'
+    });
+  });
+
+  it('omits the extensions field when unset (backwards compatibility)', () => {
+    const yml = stringifyItem(graphqlItem());
+
+    expect(yml).not.toContain('extensions:');
+
+    const reparsed = parseItem(yml);
+    expect(reparsed.request!.body!.graphql).toMatchObject({
+      query: '{ hello }',
+      variables: '{"id":1}'
+    });
+  });
+});

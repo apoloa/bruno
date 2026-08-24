@@ -516,6 +516,11 @@ const prepareRequest = async (item, collection = {}, abortController) => {
       // https://github.com/usebruno/bruno/issues/884 - we must only parse the variables after the variable interpolation
       variables: decomment(get(request, 'body.graphql.variables') || '{}')
     };
+    const extensions = get(request, 'body.graphql.extensions');
+    if (typeof extensions === 'string' && extensions.trim().length) {
+      // only parsed after interpolation too, same reason as variables above
+      graphqlQuery.extensions = decomment(extensions);
+    }
     if (!contentTypeDefined) {
       axiosRequest.headers['content-type'] = 'application/json';
     }

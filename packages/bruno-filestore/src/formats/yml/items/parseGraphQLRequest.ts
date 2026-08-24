@@ -12,6 +12,10 @@ import { uuid, ensureString } from '../../../utils';
 import { utils } from '@usebruno/common';
 const { toBool, toMaxRedirects } = utils;
 
+// @opencollection/types@0.12.0's GraphQLBody has no `extensions` field yet; widen locally
+// until upstream adds it natively.
+type GraphQLBodyWithExtensions = GraphQLBody & { extensions?: string };
+
 const parseGraphQLRequest = (ocRequest: GraphQLRequest): BrunoItem => {
   const info = ocRequest.info;
   const graphql = ocRequest.graphql;
@@ -33,7 +37,8 @@ const parseGraphQLRequest = (ocRequest: GraphQLRequest): BrunoItem => {
       multipartForm: [],
       graphql: {
         query: (graphql?.body as GraphQLBody)?.query || '',
-        variables: (graphql?.body as GraphQLBody)?.variables || ''
+        variables: (graphql?.body as GraphQLBody)?.variables || '',
+        extensions: (graphql?.body as GraphQLBodyWithExtensions)?.extensions || ''
       },
       file: []
     },

@@ -187,6 +187,50 @@ body:ws {
     });
   });
 
+  describe('body:graphql', () => {
+    it('parses query, vars and extensions blocks together', () => {
+      const input = `
+body:graphql {
+  { hello }
+}
+
+body:graphql:vars {
+  { "id": 1 }
+}
+
+body:graphql:extensions {
+  { "persistedQuery": { "version": 1, "sha256Hash": "abc" } }
+}
+`;
+
+      const output = parser(input);
+      expect(output.body.graphql).toEqual({
+        query: '{ hello }',
+        variables: '{ "id": 1 }',
+        extensions: '{ "persistedQuery": { "version": 1, "sha256Hash": "abc" } }'
+      });
+    });
+
+    it('parses query and vars without an extensions block (backwards compatibility)', () => {
+      const input = `
+body:graphql {
+  { hello }
+}
+
+body:graphql:vars {
+  { "id": 1 }
+}
+`;
+
+      const output = parser(input);
+      expect(output.body.graphql).toEqual({
+        query: '{ hello }',
+        variables: '{ "id": 1 }'
+      });
+      expect(output.body.graphql.extensions).toBeUndefined();
+    });
+  });
+
   describe('body:grpc', () => {
     it('parses message content with name and content', () => {
       const input = `
