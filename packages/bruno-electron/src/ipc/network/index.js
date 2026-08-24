@@ -27,7 +27,7 @@ const { uuid, safeStringifyJSON, safeParseJSON, parseDataFromResponse, parseData
 const { chooseFileToSave, writeFile, getCollectionFormat, hasRequestExtension } = require('../../utils/filesystem');
 const { addCookieToJar, getDomainsWithCookies, getCookieStringForUrl } = require('../../utils/cookies');
 const { createFormData } = require('../../utils/form-data');
-const { findItemInCollectionByPathname, sortFolder, getAllRequestsInFolderRecursively, getEnvVars, getTreePathFromCollectionToItem, mergeVars, sortByNameThenSequence } = require('../../utils/collection');
+const { findItemInCollectionByPathname, sortFolder, getAllRequestsInFolderRecursively, getEnvVars, getTreePathFromCollectionToItem, mergeVars, mergeScripts, getFormattedCollectionOauth2Credentials, sortByNameThenSequence } = require('../../utils/collection');
 const { getOAuth2TokenUsingAuthorizationCode, getOAuth2TokenUsingClientCredentials, getOAuth2TokenUsingPasswordCredentials, getOAuth2TokenUsingImplicitGrant, updateCollectionOauth2Credentials, clearOauth2CredentialsByCredentialsId } = require('../../utils/oauth2');
 const { preferencesUtil } = require('../../store/preferences');
 const { getProcessEnvVars } = require('../../store/process-env');
@@ -375,13 +375,68 @@ const configureRequest = async (
   return axiosInstance;
 };
 
-const fetchGqlSchemaHandler = async (event, endpoint, environment, _request, collection) => {
+// Lets a GraphQL introspection pre-request script call bru.runRequest() to run another
+// collection request, mirroring the recursive-runRequest behavior scripts get on a normal Send.
+// Kept as a standalone factory (rather than reusing runRequest's own inline closure) so the
+// existing, heavily-exercised runner/folder-runner call sites are left untouched.
+const createRunRequestByItemPathname = ({ collection, envVars, processEnvVars, runtimeVariables, requestUid, runRequest }) => {
+  return async (relativeItemPathname, callerBru) => {
+    const format = getCollectionFormat(collection.pathname);
+    let itemPathname = path.join(collection.pathname, relativeItemPathname);
+    if (itemPathname && !hasRequestExtension(itemPathname, format)) {
+      itemPathname = `${itemPathname}.${format}`;
+    }
+
+    const _item = cloneDeep(findItemInCollectionByPathname(collection, itemPathname));
+    if (!_item) {
+      throw new Error(`bru.runRequest: invalid request path - ${itemPathname}`);
+    }
+
+    if (_item.type === 'ws-request' || _item.type === 'grpc-request') {
+      const protocolLabel = _item.type === 'ws-request' ? 'WebSocket' : 'gRPC';
+      throw new Error(`bru.runRequest does not support ${protocolLabel} requests`);
+    }
+
+    return runRequest({
+      item: _item,
+      collection,
+      envVars,
+      processEnvVars,
+      runtimeVariables,
+      runInBackground: true,
+      callerBru,
+      parentRequestUid: requestUid
+    });
+  };
+};
+
+const fetchGqlSchemaHandler = async (
+  event,
+  endpoint,
+  environment,
+  _request,
+  collection,
+  {
+    onConsoleLog = () => {},
+    sendVariableUpdates = () => {},
+    resetOauth2Credentials = () => {},
+    runRequestByItemPathname
+  } = {}
+) => {
   try {
     const requestTreePath = getTreePathFromCollectionToItem(collection, _request);
     // Create a clone of the request to avoid mutating the original
     const resolvedRequest = cloneDeep(_request);
     // mergeVars modifies the request in place, but we'll assign it to ensure consistency
     mergeVars(collection, resolvedRequest, requestTreePath);
+
+    // Merge the collection/folder/request pre-request scripts, same as a normal Send, so
+    // introspection can authenticate itself exactly like a Send does (e.g. a script that
+    // fetches an OAuth2 token and sets the Authorization header).
+    resolvedRequest.script = resolvedRequest.script || { req: '', res: '' };
+    const scriptFlow = collection?.brunoConfig?.scripts?.flow ?? 'sandwich';
+    mergeScripts(collection, resolvedRequest, requestTreePath, scriptFlow);
+
     const envVars = getEnvVars(environment);
 
     const globalEnvironmentVars = collection.globalEnvironmentVariables;
@@ -411,6 +466,53 @@ const fetchGqlSchemaHandler = async (event, endpoint, environment, _request, col
 
     const collectionRoot = collection?.draft?.root || collection?.root || {};
     const request = prepareGqlIntrospectionRequest(endpoint, resolvedVars, _request, collectionRoot);
+
+    const requestScript = get(resolvedRequest, 'script.req');
+    if (requestScript?.length) {
+      // Give the script the same variable-scope fields a normal Send's request carries,
+      // so bru.getVar()/bru.get*Var() resolve identically inside the script.
+      request.collectionVariables = resolvedRequest.collectionVariables;
+      request.folderVariables = resolvedRequest.folderVariables;
+      request.requestVariables = resolvedRequest.requestVariables;
+      request.globalEnvironmentVariables = collection?.globalEnvironmentVariables;
+      request.oauth2CredentialVariables = getFormattedCollectionOauth2Credentials({ oauth2Credentials: collection?.oauth2Credentials });
+      request.promptVariables = collection?.promptVariables || {};
+      request.pathname = _request?.pathname;
+      request.name = _request?.name;
+      request.tags = _request?.tags || [];
+
+      // Needed for bru.sendRequest() inside the script (e.g. an OAuth2 token exchange).
+      request.certsAndProxyConfig = await buildCertsAndProxyConfig({
+        collectionUid: collection.uid,
+        collection,
+        collectionPath: collection.pathname,
+        envVars,
+        runtimeVariables: collection.runtimeVariables,
+        processEnvVars,
+        request: resolvedRequest
+      });
+
+      const brunoConfig = getBrunoConfig(collection.uid, collection);
+      const scriptingConfig = get(brunoConfig, 'scripts', {});
+      scriptingConfig.runtime = getJsSandboxRuntime(collection);
+
+      const scriptRuntime = new ScriptRuntime({ runtime: scriptingConfig.runtime });
+      const scriptResult = await scriptRuntime.runRequestScript(
+        decomment(requestScript, { space: true }),
+        request,
+        envVars,
+        collection.runtimeVariables,
+        collection.pathname,
+        onConsoleLog,
+        processEnvVars,
+        scriptingConfig,
+        runRequestByItemPathname,
+        collection.name
+      );
+
+      sendVariableUpdates(scriptResult, { collectionUid: collection.uid, requestUid: _request.uid, collection });
+      resetOauth2Credentials({ oauth2CredentialsToReset: scriptResult.oauth2CredentialsToReset, request, collectionUid: collection.uid });
+    }
 
     // Get timeout from request settings, resolve inheritance if needed
     const resolvedSettings = resolveInheritedSettings(request.settings || {});
@@ -634,6 +736,14 @@ const registerNetworkIpc = (mainWindow) => {
         request.data.variables = JSON.parse(request.data.variables);
       } catch (err) {
         throw new Error(`Failed to parse GraphQL variables: ${err.message}`);
+      }
+    }
+
+    if (request.mode === 'graphql' && typeof request.data?.extensions === 'string') {
+      try {
+        request.data.extensions = JSON.parse(request.data.extensions);
+      } catch (err) {
+        throw new Error(`Failed to parse GraphQL extensions: ${err.message}`);
       }
     }
 
@@ -1410,7 +1520,23 @@ const registerNetworkIpc = (mainWindow) => {
   });
 
   // handler for fetch-gql-schema
-  ipcMain.handle('fetch-gql-schema', fetchGqlSchemaHandler);
+  ipcMain.handle('fetch-gql-schema', (event, endpoint, environment, request, collection) => {
+    const runRequestByItemPathname = createRunRequestByItemPathname({
+      collection,
+      envVars: getEnvVars(environment),
+      processEnvVars: getProcessEnvVars(collection.uid),
+      runtimeVariables: collection.runtimeVariables,
+      requestUid: request?.uid,
+      runRequest
+    });
+
+    return fetchGqlSchemaHandler(event, endpoint, environment, request, collection, {
+      onConsoleLog,
+      sendVariableUpdates,
+      resetOauth2Credentials,
+      runRequestByItemPathname
+    });
+  });
 
   ipcMain.handle(
     'renderer:run-collection-folder', async (event, folder, collection, environment, runtimeVariables, recursive, delay, tags, selectedRequestUids) => {

@@ -6,12 +6,13 @@ import { IconWand, IconDots, IconBook, IconDownload, IconRefresh, IconFile, Icon
 import IconSidebarToggle from 'components/Icons/IconSidebarToggle';
 import ActionIcon from 'ui/ActionIcon';
 import { useSelector, useDispatch } from 'react-redux';
-import { updateRequestPaneTab, updateQueryBuilderOpen, updateQueryBuilderWidth, updateVariablesPaneOpen, updateVariablesPaneHeight } from 'providers/ReduxStore/slices/tabs';
+import { updateRequestPaneTab, updateQueryBuilderOpen, updateQueryBuilderWidth, updateVariablesPaneOpen, updateVariablesPaneHeight, updateExtensionsPaneOpen, updateExtensionsPaneHeight } from 'providers/ReduxStore/slices/tabs';
 import QueryEditor from 'components/RequestPane/QueryEditor';
 import QueryBuilder from 'components/RequestPane/QueryBuilder';
 import MenuDropdown from 'ui/MenuDropdown';
 import Auth from 'components/RequestPane/Auth';
 import GraphQLVariables from 'components/RequestPane/GraphQLVariables';
+import GraphQLExtensions from 'components/RequestPane/GraphQLExtensions';
 import RequestHeaders from 'components/RequestPane/RequestHeaders';
 import Vars from 'components/RequestPane/Vars';
 import Assertions from 'components/RequestPane/Assertions';
@@ -22,7 +23,7 @@ import DocsAction from 'components/Documentation/DocsAction';
 import Settings from 'components/RequestPane/Settings';
 import { useTheme } from 'providers/Theme';
 import StyledWrapper from './StyledWrapper';
-import { updateRequestGraphqlQuery, updateRequestGraphqlVariables } from 'providers/ReduxStore/slices/collections';
+import { updateRequestGraphqlQuery, updateRequestGraphqlVariables, updateRequestGraphqlExtensions } from 'providers/ReduxStore/slices/collections';
 import { sendRequest, saveRequest } from 'providers/ReduxStore/slices/collections/actions';
 import useGraphqlSchema from '../GraphQLSchemaActions/useGraphqlSchema';
 import { findEnvironmentInCollection } from 'utils/collections';
@@ -56,8 +57,11 @@ const GraphQLRequestPane = ({ item, collection, onSchemaLoad, toggleDocs, handle
   const queryBuilderWidth = focusedTab?.queryBuilderWidth || 320;
   const variablesOpen = focusedTab?.variablesPaneOpen || false;
   const variablesHeight = focusedTab?.variablesPaneHeight || 150;
+  const extensionsOpen = focusedTab?.extensionsPaneOpen || false;
+  const extensionsHeight = focusedTab?.extensionsPaneHeight || 150;
   const queryBuilderDraggingRef = useRef(false);
   const variablesDraggingRef = useRef(false);
+  const extensionsDraggingRef = useRef(false);
   const queryBuilderContainerRef = useRef(null);
   const queryEditorRef = useRef(null);
 
@@ -67,6 +71,9 @@ const GraphQLRequestPane = ({ item, collection, onSchemaLoad, toggleDocs, handle
   const variables = item.draft
     ? get(item, 'draft.request.body.graphql.variables', '')
     : get(item, 'request.body.graphql.variables', '');
+  const extensions = item.draft
+    ? get(item, 'draft.request.body.graphql.extensions', '')
+    : get(item, 'request.body.graphql.extensions', '');
 
   const { displayedTheme } = useTheme();
 
@@ -91,6 +98,9 @@ const GraphQLRequestPane = ({ item, collection, onSchemaLoad, toggleDocs, handle
   const variablesOpenRef = useRef(variablesOpen);
   variablesOpenRef.current = variablesOpen;
 
+  const extensionsOpenRef = useRef(extensionsOpen);
+  extensionsOpenRef.current = extensionsOpen;
+
   const handleMouseMove = useCallback((e) => {
     if (queryBuilderDraggingRef.current && queryBuilderContainerRef.current) {
       e.preventDefault();
@@ -109,6 +119,18 @@ const GraphQLRequestPane = ({ item, collection, onSchemaLoad, toggleDocs, handle
       } else {
         if (!variablesOpenRef.current) dispatch(updateVariablesPaneOpen({ uid: item.uid, variablesPaneOpen: true }));
         dispatch(updateVariablesPaneHeight({ uid: item.uid, variablesPaneHeight: Math.max(80, Math.min(newHeight, containerRect.height * 0.6)) }));
+      }
+    }
+    if (extensionsDraggingRef.current && queryBuilderContainerRef.current) {
+      e.preventDefault();
+      const containerRect = queryBuilderContainerRef.current.getBoundingClientRect();
+      // Subtract the header height (~30px) from the drag calculation
+      const newHeight = containerRect.bottom - e.clientY - 30;
+      if (newHeight < 40) {
+        dispatch(updateExtensionsPaneOpen({ uid: item.uid, extensionsPaneOpen: false }));
+      } else {
+        if (!extensionsOpenRef.current) dispatch(updateExtensionsPaneOpen({ uid: item.uid, extensionsPaneOpen: true }));
+        dispatch(updateExtensionsPaneHeight({ uid: item.uid, extensionsPaneHeight: Math.max(80, Math.min(newHeight, containerRect.height * 0.6)) }));
       }
     }
   }, [dispatch, item.uid]);
@@ -151,6 +173,19 @@ const GraphQLRequestPane = ({ item, collection, onSchemaLoad, toggleDocs, handle
       dispatch(
         updateRequestGraphqlVariables({
           variables: value,
+          itemUid: item.uid,
+          collectionUid: collection.uid
+        })
+      );
+    },
+    [dispatch, item.uid, collection.uid]
+  );
+
+  const onExtensionsChange = useCallback(
+    (value) => {
+      dispatch(
+        updateRequestGraphqlExtensions({
+          extensions: value,
           itemUid: item.uid,
           collectionUid: collection.uid
         })
@@ -205,7 +240,17 @@ const GraphQLRequestPane = ({ item, collection, onSchemaLoad, toggleDocs, handle
         // Variables JSON is invalid, skip prettifying
       }
     }
-  }, [variables, onVariablesChange]);
+    if (extensions) {
+      try {
+        const pretty = JSON.stringify(JSON.parse(extensions), null, 2);
+        if (pretty !== extensions) {
+          onExtensionsChange(pretty);
+        }
+      } catch {
+        // Extensions JSON is invalid, skip prettifying
+      }
+    }
+  }, [variables, onVariablesChange, extensions, onExtensionsChange]);
 
   const tabPanel = useMemo(() => {
     switch (requestPaneTab) {
@@ -260,6 +305,38 @@ const GraphQLRequestPane = ({ item, collection, onSchemaLoad, toggleDocs, handle
                 </div>
               )}
             </div>
+            <div
+              className="extensions-section"
+              style={extensionsOpen ? { height: `${extensionsHeight}px`, minHeight: `${extensionsHeight}px` } : {}}
+            >
+              <div
+                className="extensions-dragbar"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  startDrag(extensionsDraggingRef);
+                }}
+              />
+              <button
+                type="button"
+                className="extensions-header"
+                onClick={() => dispatch(updateExtensionsPaneOpen({ uid: item.uid, extensionsPaneOpen: !extensionsOpen }))}
+                aria-expanded={extensionsOpen}
+              >
+                <span className="extensions-chevron">
+                  {extensionsOpen ? (
+                    <IconChevronDown size={14} strokeWidth={2} />
+                  ) : (
+                    <IconChevronRight size={14} strokeWidth={2} />
+                  )}
+                </span>
+                <span>Extensions</span>
+              </button>
+              {extensionsOpen && (
+                <div className="flex-1 min-h-0 relative">
+                  <GraphQLExtensions item={item} extensions={extensions} collection={collection} />
+                </div>
+              )}
+            </div>
           </div>
         );
       case 'headers':
@@ -281,7 +358,7 @@ const GraphQLRequestPane = ({ item, collection, onSchemaLoad, toggleDocs, handle
       default:
         return <div className="mt-4">404 | Not found</div>;
     }
-  }, [requestPaneTab, item, collection, displayedTheme, schema, onSave, query, onRun, onQueryChange, handleGqlClickReference, handlePrettify, preferences, variables, variablesOpen, variablesHeight, dispatch]);
+  }, [requestPaneTab, item, collection, displayedTheme, schema, onSave, query, onRun, onQueryChange, handleGqlClickReference, handlePrettify, preferences, variables, variablesOpen, variablesHeight, extensions, extensionsOpen, extensionsHeight, dispatch]);
 
   const queryMenuItems = useMemo(() => [
     {

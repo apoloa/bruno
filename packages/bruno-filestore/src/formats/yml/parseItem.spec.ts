@@ -145,3 +145,50 @@ runtime:
     });
   });
 });
+
+describe('parseItem — graphql body extensions', () => {
+  it('parses the extensions field alongside query and variables', () => {
+    const yml = `info:
+  name: g
+  type: graphql
+
+graphql:
+  url: https://example.com/graphql
+  method: POST
+  body:
+    query: "{ hello }"
+    variables: '{"id":1}'
+    extensions: '{"persistedQuery":{"version":1}}'
+`;
+
+    const item = parseItem(yml);
+
+    expect(item.request!.body!.graphql).toMatchObject({
+      query: '{ hello }',
+      variables: '{"id":1}',
+      extensions: '{"persistedQuery":{"version":1}}'
+    });
+  });
+
+  it('still parses a graphql body with no extensions field (backwards compatibility)', () => {
+    const yml = `info:
+  name: g
+  type: graphql
+
+graphql:
+  url: https://example.com/graphql
+  method: POST
+  body:
+    query: "{ hello }"
+    variables: '{"id":1}'
+`;
+
+    const item = parseItem(yml);
+
+    expect(item.request!.body!.graphql).toMatchObject({
+      query: '{ hello }',
+      variables: '{"id":1}',
+      extensions: ''
+    });
+  });
+});

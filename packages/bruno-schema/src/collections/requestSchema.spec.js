@@ -18,6 +18,26 @@ describe('Request Schema Validation', () => {
     expect(isValid).toBeTruthy();
   });
 
+  it('request schema must validate successfully - graphql body with query, variables and extensions', async () => {
+    const request = {
+      url: 'https://example.com/graphql',
+      method: 'POST',
+      headers: [],
+      params: [],
+      body: {
+        mode: 'graphql',
+        graphql: {
+          query: '{ hello }',
+          variables: '{}',
+          extensions: '{"persistedQuery":{"version":1,"sha256Hash":"abc"}}'
+        }
+      }
+    };
+
+    const isValid = await requestSchema.validate(request);
+    expect(isValid).toBeTruthy();
+  });
+
   it('request schema must validate successfully - vars with dataType', async () => {
     const request = {
       url: 'https://restcountries.com/v2/alpha/in',

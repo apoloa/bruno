@@ -18,6 +18,10 @@ import { toOpenCollectionScripts } from '../common/scripts';
 import { toOpenCollectionAssertions } from '../common/assertions';
 import { resolveTimeoutSetting, toMaxRedirects } from '@usebruno/common/utils';
 
+// @opencollection/types@0.12.0's GraphQLBody has no `extensions` field yet; widen locally
+// until upstream adds it natively.
+type GraphQLBodyWithExtensions = GraphQLBody & { extensions?: string };
+
 const stringifyGraphQLRequest = (item: BrunoItem): string => {
   try {
     const ocRequest: GraphQLRequest = {};
@@ -59,7 +63,7 @@ const stringifyGraphQLRequest = (item: BrunoItem): string => {
 
     // body
     if (brunoRequest.body?.mode === 'graphql' && brunoRequest.body.graphql) {
-      const graphqlBody: GraphQLBody = {};
+      const graphqlBody: GraphQLBodyWithExtensions = {};
       let hasBody = false;
 
       if (isNonEmptyString(brunoRequest.body.graphql.query)) {
@@ -69,6 +73,11 @@ const stringifyGraphQLRequest = (item: BrunoItem): string => {
 
       if (isNonEmptyString(brunoRequest.body.graphql.variables)) {
         graphqlBody.variables = brunoRequest.body.graphql.variables;
+        hasBody = true;
+      }
+
+      if (isNonEmptyString(brunoRequest.body.graphql.extensions)) {
+        graphqlBody.extensions = brunoRequest.body.graphql.extensions;
         hasBody = true;
       }
 

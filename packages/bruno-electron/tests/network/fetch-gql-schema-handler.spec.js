@@ -1,5 +1,6 @@
 const prepareGqlIntrospectionRequest = require('../../src/ipc/network/prepare-gql-introspection-request');
 const { fetchGqlSchemaHandler } = require('../../src/ipc/network');
+const { ScriptRuntime } = require('@usebruno/js');
 
 // Mock only the prepare-gql-introspection-request to avoid network calls
 jest.mock('../../src/ipc/network/prepare-gql-introspection-request', () => {
@@ -98,6 +99,7 @@ describe('fetchGqlSchemaHandler - variable precedence', () => {
         {
           uid: 'test-folder',
           type: 'folder',
+          pathname: '/test/test-folder',
           root: {
             request: {
               vars: {
@@ -163,6 +165,7 @@ describe('fetchGqlSchemaHandler - variable precedence', () => {
         {
           uid: 'test-folder',
           type: 'folder',
+          pathname: '/test/test-folder',
           root: {
             request: {
               vars: {
@@ -365,5 +368,97 @@ describe('fetchGqlSchemaHandler - variable precedence', () => {
       request,
       collection.root
     );
+  });
+});
+
+describe('fetchGqlSchemaHandler - pre-request script', () => {
+  const baseCollection = (root = {}) => ({
+    uid: 'test-collection',
+    pathname: '/test',
+    name: 'Test Collection',
+    runtimeVariables: {},
+    globalEnvironmentVariables: {},
+    items: [],
+    root: {
+      request: {
+        headers: [],
+        vars: { req: [] },
+        script: { req: '' },
+        ...root
+      }
+    }
+  });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('runs the request-level pre-request script and applies its header mutation to the outgoing request', async () => {
+    const request = {
+      uid: 'test-request',
+      pathname: '/test/request.bru',
+      vars: { req: [] },
+      script: { req: 'req.setHeader(\'Authorization\', \'Bearer test-token\');' }
+    };
+    const collection = baseCollection();
+
+    await fetchGqlSchemaHandler(null, 'https://example.com/', { variables: [] }, request, collection);
+
+    const introspectionRequest = prepareGqlIntrospectionRequest.mock.results[0].value;
+    expect(introspectionRequest.headers['Authorization']).toBe('Bearer test-token');
+  });
+
+  it('combines collection, folder and request pre-request scripts, in tree order', async () => {
+    const request = {
+      uid: 'test-request',
+      pathname: '/test/folder/request.bru',
+      vars: { req: [] },
+      script: { req: 'req.setHeader(\'X-Request\', \'request\');' }
+    };
+    const collection = baseCollection({ script: { req: 'req.setHeader(\'X-Collection\', \'collection\');' } });
+    collection.items = [
+      {
+        uid: 'test-folder',
+        type: 'folder',
+        pathname: '/test/folder',
+        root: {
+          request: {
+            vars: { req: [] },
+            script: { req: 'req.setHeader(\'X-Folder\', \'folder\');' }
+          }
+        },
+        items: [
+          {
+            uid: 'test-request',
+            request
+          }
+        ]
+      }
+    ];
+
+    await fetchGqlSchemaHandler(null, 'https://example.com/', { variables: [] }, request, collection);
+
+    const introspectionRequest = prepareGqlIntrospectionRequest.mock.results[0].value;
+    expect(introspectionRequest.headers['X-Collection']).toBe('collection');
+    expect(introspectionRequest.headers['X-Folder']).toBe('folder');
+    expect(introspectionRequest.headers['X-Request']).toBe('request');
+  });
+
+  it('does not run any script when the request has no pre-request script (regression guard)', async () => {
+    const runRequestScriptSpy = jest.spyOn(ScriptRuntime.prototype, 'runRequestScript');
+    const request = {
+      uid: 'test-request',
+      pathname: '/test/request.bru',
+      vars: { req: [] }
+    };
+    const collection = baseCollection();
+
+    await fetchGqlSchemaHandler(null, 'https://example.com/', { variables: [] }, request, collection);
+
+    expect(runRequestScriptSpy).not.toHaveBeenCalled();
   });
 });
