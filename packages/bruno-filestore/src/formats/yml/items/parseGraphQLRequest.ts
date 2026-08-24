@@ -10,11 +10,8 @@ import { toBrunoScripts } from '../common/scripts';
 import { toBrunoAssertions } from '../common/assertions';
 import { uuid, ensureString } from '../../../utils';
 import { utils } from '@usebruno/common';
+import type { GraphQLBodyWithExtensions } from './graphqlBodyTypes';
 const { toBool, toMaxRedirects } = utils;
-
-// @opencollection/types@0.12.0's GraphQLBody has no `extensions` field yet; widen locally
-// until upstream adds it natively.
-type GraphQLBodyWithExtensions = GraphQLBody & { extensions?: string };
 
 const parseGraphQLRequest = (ocRequest: GraphQLRequest): BrunoItem => {
   const info = ocRequest.info;
